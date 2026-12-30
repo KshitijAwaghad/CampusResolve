@@ -12,6 +12,16 @@ function WardenDashboard() {
   const { userName, userEmail } = useAuth();
   const [hostel, setHostel] = useState("All");
   const [priority, setPriority] = useState("All");
+  const [error, setError] = useState("");
+
+  const handleAssign = async (id) => {
+    setError("");
+    try {
+      await assignComplaint(id, userName || userEmail || "Warden");
+    } catch (err) {
+      setError(err.message || "Unable to assign complaint.");
+    }
+  };
 
   const hostelOptions = buildings.filter((building) => building.includes("Hostel"));
 
@@ -45,6 +55,12 @@ function WardenDashboard() {
         <Card><p className="text-xs font-bold uppercase tracking-wider text-slate-500">Assigned</p><p className="text-3xl font-extrabold">{filtered.filter((c) => c.assignedTo).length}</p></Card>
       </div>
 
+      {error && (
+        <p className="rounded-xl border border-rose-300 bg-rose-100/80 p-3 text-sm font-semibold text-rose-600 dark:border-rose-900 dark:bg-rose-900/30">
+          {error}
+        </p>
+      )}
+
       <div className="grid gap-4">
         {filtered.map((complaint) => (
           <ComplaintCard
@@ -52,7 +68,9 @@ function WardenDashboard() {
             complaint={complaint}
             actions={
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" onClick={() => assignComplaint(complaint.id, userName || userEmail || "Warden")}>Assign To Me</Button>
+                {!complaint.assignedTo && complaint.status !== "Closed" && complaint.status !== "Escalated" && (
+                  <Button variant="secondary" onClick={() => handleAssign(complaint.id)}>Assign To Me</Button>
+                )}
               </div>
             }
           />

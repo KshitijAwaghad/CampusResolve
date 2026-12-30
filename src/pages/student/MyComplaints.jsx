@@ -5,9 +5,11 @@ import { useAuth } from "../../context/AuthContext";
 
 function MyComplaints() {
   const { complaints } = useComplaints();
-  const { userEmail, userName } = useAuth();
-  const myComplaints = complaints.filter(
-    (c) => c.createdByEmail === userEmail || (!c.createdByEmail && c.createdBy === userName)
+  const { user, userEmail } = useAuth();
+  const myComplaints = complaints.filter((c) =>
+    c.createdByUserId
+      ? c.createdByUserId === user?.id
+      : Boolean(userEmail && c.createdByEmail === userEmail)
   );
 
   return (

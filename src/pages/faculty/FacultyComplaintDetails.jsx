@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useComplaints } from "../../context/ComplaintContext";
 import { useAuth } from "../../context/AuthContext";
 import Card from "../../components/ui/Card";
 import PriorityBadge from "../../components/PriorityBadge";
 import Button from "../../components/ui/Button";
+import { readValidatedImage } from "../../utils/fileValidation";
 
 const stages = ["Submitted", "Assigned", "In Progress", "Resolved", "Closed", "Escalated"];
 
@@ -11,11 +13,45 @@ function FacultyComplaintDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { complaints, assignComplaint, updateStatus, setResolutionProof } = useComplaints();
-  const { userName } = useAuth();
-  
+  const { userName, userEmail } = useAuth();
+  const [actionError, setActionError] = useState("");
+
   const complaint = complaints.find((c) => c.id === id);
 
   if (!complaint) return <p>Complaint not found.</p>;
+
+  const isHostelIssue =
+    complaint.category === "Hostel" ||
+    complaint.locationType?.toLowerCase().includes("hostel") ||
+    complaint.building?.toLowerCase().includes("hostel");
+  if (isHostelIssue) {
+    return <p>You do not have access to hostel complaints.</p>;
+  }
+
+  const isLocked = complaint.status === "Closed" || complaint.status === "Escalated";
+  const assigneeLabel = userName || userEmail || "Faculty";
+
+  const runAction = async (fn) => {
+    setActionError("");
+    try {
+      await fn();
+    } catch (err) {
+      setActionError(err.message || "Unable to update complaint.");
+    }
+  };
+
+  const handleProofUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setActionError("");
+    try {
+      const dataUrl = await readValidatedImage(file);
+      await setResolutionProof(complaint.id, dataUrl);
+    } catch (err) {
+      e.target.value = "";
+      setActionError(err.message || "Failed to upload resolution proof.");
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -66,50 +102,49 @@ function FacultyComplaintDetails() {
       <Card>
         <h3 className="mb-4 text-lg font-semibold">Faculty Actions</h3>
         <div className="flex flex-col gap-4">
+          {actionError && (
+            <p className="rounded-xl border border-rose-300 bg-rose-100/80 p-3 text-sm font-semibold text-rose-600 dark:border-rose-900 dark:bg-rose-900/30">
+              {actionError}
+            </p>
+          )}
           <div className="flex flex-wrap gap-3">
-            {!complaint.assignedTo && (
-              <Button onClick={() => assignComplaint(complaint.id, userName)}>
+            {!complaint.assignedTo && !isLocked && (
+              <Button onClick={() => runAction(() => assignComplaint(complaint.id, assigneeLabel))}>
                 Assign To Me
               </Button>
             )}
-            {complaint.status !== "In Progress" && complaint.status !== "Resolved" && complaint.status !== "Closed" && (
-              <Button onClick={() => updateStatus(complaint.id, "In Progress")}>
+            {!isLocked && complaint.status !== "In Progress" && complaint.status !== "Resolved" && (
+              <Button onClick={() => runAction(() => updateStatus(complaint.id, "In Progress"))}>
                 Mark In Progress
               </Button>
             )}
-            {complaint.status !== "Resolved" && complaint.status !== "Closed" && (
-               <Button variant="outline" onClick={() => updateStatus(complaint.id, "Resolved")}>
+            {!isLocked && complaint.status !== "Resolved" && (
+               <Button variant="outline" onClick={() => runAction(() => updateStatus(complaint.id, "Resolved"))}>
                 Mark as Resolved
               </Button>
             )}
           </div>
           
-          {(complaint.assignedTo === userName || complaint.status === "Resolved") && (
+          {(complaint.assignedTo === assigneeLabel || complaint.status === "Resolved") && (
             <div className="mt-2 border-t border-slate-200 pt-4 dark:border-slate-700">
               <p className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-300">Resolution Proof</p>
-              {!complaint.resolutionProof ? (
+              {!complaint.resolutionProof && !isLocked ? (
                 <input 
                   type="file" 
-                  accept="image/*" 
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = () => setResolutionProof(complaint.id, reader.result);
-                    reader.readAsDataURL(file);
-                  }} 
+                  accept="image/png,image/jpeg,image/webp,image/gif" 
+                  onChange={handleProofUpload} 
                   className="block w-full text-sm" 
                 />
-              ) : (
+              ) : complaint.resolutionProof ? (
                 <div>
                   <img src={complaint.resolutionProof} alt="Resolution Proof" className="max-h-48 rounded-lg object-cover border border-emerald-200 dark:border-emerald-800" />
-                  {complaint.status !== "Closed" && (
-                     <Button variant="danger" className="mt-2 text-xs py-1 px-2" onClick={() => setResolutionProof(complaint.id, "")}>
+                  {!isLocked && (
+                     <Button variant="danger" className="mt-2 text-xs py-1 px-2" onClick={() => runAction(() => setResolutionProof(complaint.id, ""))}>
                        Remove Proof
                      </Button>
                   )}
                 </div>
-              )}
+              ) : null}
             </div>
           )}
         </div>

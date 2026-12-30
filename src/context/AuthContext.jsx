@@ -8,9 +8,9 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const user = session?.user || null;
-  // App metadata is server-managed. User metadata is only a UI fallback for
-  // self-registered students; authorization is enforced by Edge Functions/RLS.
-  const role = user?.app_metadata?.role || user?.user_metadata?.role || "";
+  // Only trust server-managed app_metadata. Authenticated users without a
+  // staff/admin app_metadata role are always treated as self-registered students.
+  const role = user ? (user.app_metadata?.role || "student") : "";
   const userName = user?.user_metadata?.name || "";
   const userEmail = user?.email || "";
 
@@ -40,18 +40,21 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    localStorage.removeItem("cr-notifications");
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   };
 
-  const registerUser = async ({ name, email, role: nextRole, department = "", hostel = "", password }) => {
+  const registerUser = async ({ name, email, department = "", hostel = "", password }) => {
+    if (typeof password !== "string" || password.length < 10) {
+      throw new Error("Password must be at least 10 characters.");
+    }
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: {
           name,
-          role: nextRole.toLowerCase(),
           department,
           hostel,
         },
@@ -66,6 +69,12 @@ export function AuthProvider({ children }) {
 
     if (!provisionUrl) {
       throw new Error("Admin provisioning endpoint is not configured. Set VITE_ADMIN_PROVISION_URL first.");
+    }
+
+    const parsedUrl = new URL(provisionUrl);
+    const isLocalHttp = parsedUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsedUrl.hostname);
+    if (parsedUrl.protocol !== "https:" && !isLocalHttp) {
+      throw new Error("Admin provisioning endpoint must use HTTPS.");
     }
 
     if (!session?.access_token) {

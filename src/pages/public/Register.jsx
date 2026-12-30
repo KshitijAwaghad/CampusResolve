@@ -22,12 +22,16 @@ function Register() {
     e.preventDefault();
     const normalizedEmail = email.trim().toLowerCase();
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (!name.trim() || name.trim().length > 120) {
+      setError("Enter a valid full name (up to 120 characters).");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
       setError("Enter a valid email address.");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < 10 || password.length > 128) {
+      setError("Password must be between 10 and 128 characters.");
       return;
     }
     if (password !== confirmPassword) {
@@ -42,7 +46,6 @@ function Register() {
       const user = await registerUser({
         name: name.trim(),
         email: normalizedEmail,
-        role: "student",
         department: department.trim(),
         password,
       });
@@ -53,8 +56,8 @@ function Register() {
       setDepartment("");
       setPassword("");
       setConfirmPassword("");
-    } catch (err) {
-      setError(err.message || "Failed to register user.");
+    } catch {
+      setError("Unable to complete registration. Verify your details and try again.");
     } finally {
       setIsLoading(false);
     }
@@ -73,13 +76,15 @@ function Register() {
         <h2 className="mt-2 text-3xl font-extrabold tracking-tight">Create Account</h2>
         <p className="mt-1 text-sm text-slate-500">Register a student profile with your email and password</p>
         <form onSubmit={onSubmit} className="mt-6 space-y-4">
-          <Input label="Full Name" value={name} onChange={(e) => setName(e.target.value)} required />
-          <Input label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <Input label="Department" value={department} onChange={(e) => setDepartment(e.target.value)} required />
-          <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <Input label="Full Name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} required />
+          <Input label="Email Address" type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Input label="Department" maxLength={120} value={department} onChange={(e) => setDepartment(e.target.value)} required />
+          <Input label="Password (min 10 characters)" type="password" minLength={10} maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} required />
           <Input
             label="Confirm Password"
             type="password"
+            minLength={10}
+            maxLength={128}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             required

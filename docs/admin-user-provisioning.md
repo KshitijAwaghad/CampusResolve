@@ -24,7 +24,7 @@ VITE_ADMIN_PROVISION_URL=https://YOUR_PROJECT_REF.functions.supabase.co/create-m
 Example:
 
 ```env
-VITE_ADMIN_PROVISION_URL=https://nrhrsznclxuxwnmzcrdq.functions.supabase.co/create-managed-user
+VITE_ADMIN_PROVISION_URL=https://your-project-ref.supabase.co/functions/v1/create-managed-user
 ```
 
 ## Edge Function secrets
@@ -101,25 +101,34 @@ Rules:
 - `role` must be `faculty`, `warden`, or `admin`
 - `department` is required for `faculty`
 - `hostel` is required for `warden`
-- `password` must be at least 6 characters
+- `password` must be between 10 and 128 characters
 
 ## What the function stores
 
 The new user is created with:
 
 - `user_metadata.name`
-- `user_metadata.role`
 - `user_metadata.department`
 - `user_metadata.hostel`
 - `app_metadata.role`
 - `app_metadata.managed_account = true`
+- `app_metadata.created_by_admin`
 - for wardens, `app_metadata.hostel`
 
 ## Complaint data access
 
-Apply the SQL migration in `supabase/migrations/202612300001_security_rls.sql` to the Supabase project. It enables row-level security, associates complaints with Auth user IDs, and scopes student, faculty, warden, and admin access. Existing wardens must also have their assigned hostel set in `app_metadata.hostel`; newly provisioned wardens receive it automatically.
+Apply the SQL migrations in `supabase/migrations/` (`202612300001_security_rls.sql` and `202612300002_security_hardening.sql`) to the Supabase project. They enable row-level security, associate complaints with Auth user IDs, validate image payloads and initial fields, and scope student, faculty, warden, and admin access. Existing wardens must also have their assigned hostel set in `app_metadata.hostel`; newly provisioned wardens receive it automatically.
 
-After linking the Supabase CLI to the project, apply it with `supabase db push`.
+After linking the Supabase CLI to the project, apply them with `supabase db push`.
+
+## Production HTTP security headers
+
+Configure your hosting provider (Vercel, Netlify, Cloudflare Pages, or Nginx) to return:
+
+- `X-Frame-Options: DENY`
+- `X-Content-Type-Options: nosniff`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- A `Content-Security-Policy` restricting `default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, and allowing only your Supabase project URL (`connect-src`) and Google Fonts (`style-src`/`font-src`).
 
 ## Complaint analysis
 
@@ -127,7 +136,9 @@ The Gemini key must be stored as an Edge Function secret, never as a `VITE_` var
 
 ```bash
 supabase secrets set GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+supabase secrets set ALLOWED_ORIGIN=http://localhost:5173
 supabase functions deploy analyze-complaint
+supabase functions deploy create-managed-user
 ```
 
 The browser calls this authenticated function. If Gemini is unavailable, the client uses its local fallback categorizer.

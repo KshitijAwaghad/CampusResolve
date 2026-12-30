@@ -3,19 +3,32 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
 };
 
 type ManagedRole = "faculty" | "warden" | "admin";
 
-function jsonResponse(body: Record<string, unknown>, status = 200, origin?: string | null) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      ...corsHeaders,
-      "Access-Control-Allow-Origin": origin || "*",
-      "Content-Type": "application/json",
-    },
-  });
+function parseAllowedOrigins(): string[] {
+  return (Deno.env.get("ALLOWED_ORIGIN") || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function resolveAllowedOrigin(origin: string | null, allowedOrigins: string[]): string | null {
+  if (!origin) return allowedOrigins[0] || null;
+  return allowedOrigins.includes(origin) ? origin : null;
+}
+
+function jsonResponse(body: Record<string, unknown>, status = 200, allowOrigin: string | null = null) {
+  const headers: Record<string, string> = {
+    ...corsHeaders,
+    "Content-Type": "application/json",
+  };
+  if (allowOrigin) {
+    headers["Access-Control-Allow-Origin"] = allowOrigin;
+  }
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 function isAllowedRole(role: string): role is ManagedRole {
@@ -23,24 +36,28 @@ function isAllowedRole(role: string): role is ManagedRole {
 }
 
 Deno.serve(async (req) => {
+  const allowedOrigins = parseAllowedOrigins();
+  if (allowedOrigins.length === 0) {
+    return jsonResponse({ error: "ALLOWED_ORIGIN is not configured." }, 500, null);
+  }
+
   const origin = req.headers.get("origin");
-  const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN");
+  const matchedOrigin = resolveAllowedOrigin(origin, allowedOrigins);
+  if (origin && !matchedOrigin) {
+    return jsonResponse({ error: "Origin not allowed." }, 403, null);
+  }
 
   if (req.method === "OPTIONS") {
     return new Response("ok", {
       headers: {
         ...corsHeaders,
-        "Access-Control-Allow-Origin": allowedOrigin || origin || "*",
+        ...(matchedOrigin ? { "Access-Control-Allow-Origin": matchedOrigin } : {}),
       },
     });
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed." }, 405, allowedOrigin || origin);
-  }
-
-  if (allowedOrigin && origin && origin !== allowedOrigin) {
-    return jsonResponse({ error: "Origin not allowed." }, 403, allowedOrigin);
+    return jsonResponse({ error: "Method not allowed." }, 405, matchedOrigin);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -51,13 +68,13 @@ Deno.serve(async (req) => {
     return jsonResponse(
       { error: "Missing Supabase function secrets. Check SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY." },
       500,
-      allowedOrigin || origin
+      matchedOrigin
     );
   }
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
-    return jsonResponse({ error: "Missing authorization header." }, 401, allowedOrigin || origin);
+    return jsonResponse({ error: "Missing authorization header." }, 401, matchedOrigin);
   }
 
   const callerClient = createClient(supabaseUrl, supabaseAnonKey, {
@@ -74,21 +91,20 @@ Deno.serve(async (req) => {
   } = await callerClient.auth.getUser();
 
   if (callerError || !caller) {
-    return jsonResponse({ error: "Invalid or expired admin session." }, 401, allowedOrigin || origin);
+    return jsonResponse({ error: "Invalid or expired admin session." }, 401, matchedOrigin);
   }
 
-  // user_metadata is editable by the account owner. Only trust app_metadata,
-  // which can be changed by an administrator or another trusted server.
+  // Only trust app_metadata, which cannot be modified by end users.
   const callerRole = String(caller.app_metadata?.role || "").toLowerCase();
   if (callerRole !== "admin") {
-    return jsonResponse({ error: "Only admins can create managed accounts." }, 403, allowedOrigin || origin);
+    return jsonResponse({ error: "Only admins can create managed accounts." }, 403, matchedOrigin);
   }
 
   let payload: Record<string, unknown>;
   try {
     payload = await req.json();
   } catch {
-    return jsonResponse({ error: "Invalid JSON body." }, 400, allowedOrigin || origin);
+    return jsonResponse({ error: "Invalid JSON body." }, 400, matchedOrigin);
   }
 
   const name = String(payload.name || "").trim();
@@ -98,24 +114,28 @@ Deno.serve(async (req) => {
   const hostel = String(payload.hostel || "").trim();
   const password = String(payload.password || "");
 
-  if (!name) {
-    return jsonResponse({ error: "Name is required." }, 400, allowedOrigin || origin);
+  if (!name || name.length > 120) {
+    return jsonResponse({ error: "Name is required and must be 120 characters or fewer." }, 400, matchedOrigin);
   }
 
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return jsonResponse({ error: "A valid email address is required." }, 400, allowedOrigin || origin);
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return jsonResponse({ error: "A valid email address is required." }, 400, matchedOrigin);
   }
 
   if (!isAllowedRole(role)) {
-    return jsonResponse({ error: "Role must be faculty, warden, or admin." }, 400, allowedOrigin || origin);
+    return jsonResponse({ error: "Role must be faculty, warden, or admin." }, 400, matchedOrigin);
   }
 
-  if (password.length < 6) {
-    return jsonResponse({ error: "Password must be at least 6 characters." }, 400, allowedOrigin || origin);
+  if (password.length < 10 || password.length > 128) {
+    return jsonResponse({ error: "Password must be between 10 and 128 characters." }, 400, matchedOrigin);
   }
 
-  if (role === "warden" && !hostel) {
-    return jsonResponse({ error: "Hostel assignment is required for warden accounts." }, 400, allowedOrigin || origin);
+  if (role === "faculty" && (!department || department.length > 120)) {
+    return jsonResponse({ error: "Department is required for faculty accounts." }, 400, matchedOrigin);
+  }
+
+  if (role === "warden" && (!hostel || hostel.length > 100 || /[%_]/.test(hostel))) {
+    return jsonResponse({ error: "A valid hostel assignment is required for warden accounts." }, 400, matchedOrigin);
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -131,20 +151,24 @@ Deno.serve(async (req) => {
     email_confirm: true,
     user_metadata: {
       name,
-      role,
       department: role === "faculty" ? department : "",
       hostel: role === "warden" ? hostel : "",
-      created_by_admin: caller.email || caller.id,
     },
     app_metadata: {
       role,
       managed_account: true,
       hostel: role === "warden" ? hostel : "",
+      created_by_admin: caller.id,
     },
   });
 
   if (error) {
-    return jsonResponse({ error: error.message }, 400, allowedOrigin || origin);
+    console.error("Managed user creation failed:", error.message);
+    return jsonResponse(
+      { error: "Unable to create user account. Verify the email is valid and not already registered." },
+      400,
+      matchedOrigin
+    );
   }
 
   return jsonResponse(
@@ -156,6 +180,6 @@ Deno.serve(async (req) => {
       },
     },
     200,
-    allowedOrigin || origin
+    matchedOrigin
   );
 });

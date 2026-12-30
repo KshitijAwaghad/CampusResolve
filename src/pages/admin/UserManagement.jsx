@@ -13,6 +13,7 @@ function UserManagement() {
     name: "",
     email: "",
     role: "Faculty",
+    department: "",
     hostel: "",
     password: "",
   });
@@ -25,19 +26,31 @@ function UserManagement() {
       ...prev,
       [key]: value,
       ...(key === "role" && value !== "Warden" ? { hostel: "" } : {}),
+      ...(key === "role" && value !== "Faculty" ? { department: "" } : {}),
     }));
   };
 
   const submit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
     setError("");
     setSuccess("");
+
+    if (form.password.length < 10 || form.password.length > 128) {
+      setError("Temporary password must be between 10 and 128 characters.");
+      return;
+    }
+    if (form.role === "Faculty" && !form.department.trim()) {
+      setError("Department is required for faculty accounts.");
+      return;
+    }
+
+    setIsSubmitting(true);
 
     try {
       const user = await createManagedUser({
         ...form,
         role: form.role,
+        department: form.role === "Faculty" ? form.department : "",
         hostel: form.role === "Warden" ? form.hostel : "",
       });
 
@@ -46,6 +59,7 @@ function UserManagement() {
         name: "",
         email: "",
         role: "Faculty",
+        department: "",
         hostel: "",
         password: "",
       });
@@ -76,13 +90,19 @@ function UserManagement() {
           <Input label="Email Address" type="email" value={form.email} onChange={(e) => onField("email", e.target.value)} required />
           <Select label="Role" value={form.role} onChange={(e) => onField("role", e.target.value)} options={roleOptions} />
 
+          {form.role === "Faculty" && (
+            <Input label="Department" value={form.department} onChange={(e) => onField("department", e.target.value)} required />
+          )}
+
           {form.role === "Warden" && (
             <Input label="Hostel Assigned" value={form.hostel} onChange={(e) => onField("hostel", e.target.value)} required />
           )}
 
           <Input
-            label="Temporary Password"
+            label="Temporary Password (min 10 characters)"
             type="password"
+            minLength={10}
+            maxLength={128}
             value={form.password}
             onChange={(e) => onField("password", e.target.value)}
             required

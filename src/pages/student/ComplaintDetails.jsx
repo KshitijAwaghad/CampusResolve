@@ -9,11 +9,13 @@ const stages = ["Submitted", "Assigned", "In Progress", "Resolved", "Closed", "E
 function ComplaintDetails() {
   const { id } = useParams();
   const { complaints } = useComplaints();
-  const { userEmail, userName } = useAuth();
+  const { user, userEmail } = useAuth();
   const complaint = complaints.find((c) => c.id === id);
 
   if (!complaint) return <p>Complaint not found.</p>;
-  const isOwner = complaint.createdByEmail === userEmail || (!complaint.createdByEmail && complaint.createdBy === userName);
+  const isOwner = complaint.createdByUserId
+    ? complaint.createdByUserId === user?.id
+    : Boolean(userEmail && complaint.createdByEmail === userEmail);
   if (!isOwner) return <p>You do not have access to this complaint.</p>;
 
   return (

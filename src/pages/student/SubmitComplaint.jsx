@@ -6,6 +6,7 @@ import Button from "../../components/ui/Button";
 import { locationTypes } from "../../data/mockCategories";
 import { useComplaints } from "../../context/ComplaintContext";
 import { useAuth } from "../../context/AuthContext";
+import { readValidatedImage } from "../../utils/fileValidation";
 
 function SubmitComplaint() {
   const { addComplaint } = useComplaints();
@@ -22,11 +23,18 @@ function SubmitComplaint() {
     setForm(next);
   };
 
-  const onFile = (file) => {
+  const onFile = async (e) => {
+    const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => onField("image", reader.result);
-    reader.readAsDataURL(file);
+    setError("");
+    try {
+      const dataUrl = await readValidatedImage(file);
+      onField("image", dataUrl);
+    } catch (err) {
+      e.target.value = "";
+      onField("image", "");
+      setError(err.message || "Invalid image file.");
+    }
   };
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,11 +64,12 @@ function SubmitComplaint() {
       <h2 className="page-title">Submit Complaint</h2>
       <p className="page-subtitle mt-1">Describe the issue and let Campus Resolve auto-analyze urgency.</p>
       <form className="mt-5 space-y-4" onSubmit={submit}>
-        <Input label="Complaint Title" value={form.title} onChange={(e) => onField("title", e.target.value)} required />
+        <Input label="Complaint Title" maxLength={200} value={form.title} onChange={(e) => onField("title", e.target.value)} required />
         <label className="block space-y-2">
           <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Description</span>
           <textarea
             rows={4}
+            maxLength={5000}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-800"
             value={form.description}
             onChange={(e) => onField("description", e.target.value)}
@@ -75,14 +84,15 @@ function SubmitComplaint() {
         />
         <Input
           label="Specific Location"
+          maxLength={200}
           value={form.specificLocation}
           onChange={(e) => onField("specificLocation", e.target.value)}
           required
         />
 
         <label className="block space-y-2">
-          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Upload Photo</span>
-          <input type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])} className="block w-full text-sm" />
+          <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Upload Photo (PNG, JPEG, WEBP, GIF up to 2 MB)</span>
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFile} className="block w-full text-sm" />
         </label>
 
         {form.image && (
