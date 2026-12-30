@@ -52,6 +52,9 @@ function ManageComplaints() {
             }
           />
         ))}
+        {complaints.length === 0 && (
+          <p className="text-sm text-slate-500 italic">No complaints found.</p>
+        )}
       </div>
     </div>
   );

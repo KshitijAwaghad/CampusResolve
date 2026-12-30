@@ -40,7 +40,11 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    localStorage.removeItem("cr-notifications");
+    try {
+      localStorage.removeItem("cr-notifications");
+    } catch {
+      // Ignore storage errors
+    }
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   };

@@ -2,11 +2,21 @@ import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
 function ThemeToggle() {
-  const [dark, setDark] = useState(() => localStorage.getItem("cr-theme") === "dark");
+  const [dark, setDark] = useState(() => {
+    try {
+      return localStorage.getItem("cr-theme") === "dark";
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("cr-theme", dark ? "dark" : "light");
+    try {
+      localStorage.setItem("cr-theme", dark ? "dark" : "light");
+    } catch {
+      // Ignore storage errors
+    }
   }, [dark]);
 
   return (

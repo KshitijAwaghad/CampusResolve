@@ -216,7 +216,7 @@ begin
     raise exception 'Complaint identity and submitted fields are immutable.' using errcode = '42501';
   end if;
 
-  if old.assigned_to is not null and new.assigned_to is distinct from old.assigned_to then
+  if nullif(trim(coalesce(old.assigned_to, '')), '') is not null and new.assigned_to is distinct from old.assigned_to then
     raise exception 'Already assigned complaints cannot be reassigned by non-admins.' using errcode = '42501';
   end if;
 

@@ -5,6 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import Card from "../../components/ui/Card";
 import PriorityBadge from "../../components/PriorityBadge";
 import Button from "../../components/ui/Button";
+import Loader from "../../components/ui/Loader";
 import { readValidatedImage } from "../../utils/fileValidation";
 
 const stages = ["Submitted", "Assigned", "In Progress", "Resolved", "Closed", "Escalated"];
@@ -12,12 +13,19 @@ const stages = ["Submitted", "Assigned", "In Progress", "Resolved", "Closed", "E
 function FacultyComplaintDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { complaints, assignComplaint, updateStatus, setResolutionProof } = useComplaints();
+  const { complaints, loading, assignComplaint, updateStatus, setResolutionProof } = useComplaints();
   const { userName, userEmail } = useAuth();
   const [actionError, setActionError] = useState("");
 
   const complaint = complaints.find((c) => c.id === id);
 
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader />
+      </div>
+    );
+  }
   if (!complaint) return <p>Complaint not found.</p>;
 
   const isHostelIssue =
@@ -57,7 +65,7 @@ function FacultyComplaintDetails() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="page-title">Complaint Details</h2>
-        <Button variant="outline" onClick={() => navigate("/faculty/dashboard")}>Back to Dashboard</Button>
+        <Button variant="secondary" onClick={() => navigate("/faculty/dashboard")}>Back to Dashboard</Button>
       </div>
 
       <Card>
@@ -119,7 +127,7 @@ function FacultyComplaintDetails() {
               </Button>
             )}
             {!isLocked && complaint.status !== "Resolved" && (
-               <Button variant="outline" onClick={() => runAction(() => updateStatus(complaint.id, "Resolved"))}>
+               <Button variant="secondary" onClick={() => runAction(() => updateStatus(complaint.id, "Resolved"))}>
                 Mark as Resolved
               </Button>
             )}

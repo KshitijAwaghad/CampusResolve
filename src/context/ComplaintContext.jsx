@@ -6,6 +6,37 @@ import { useAuth } from "./AuthContext";
 const ComplaintContext = createContext(null);
 const NOTIFICATION_KEY = "cr-notifications";
 
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / privacy mode failures
+  }
+}
+
+function safeStorageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+function createId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 function createTimelineEntry(label) {
   return { label, at: Date.now() };
 }
@@ -44,7 +75,7 @@ export function ComplaintProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const [notifications, setNotifications] = useState(() => {
-    const parsed = safeJsonParse(localStorage.getItem(NOTIFICATION_KEY), []);
+    const parsed = safeJsonParse(safeStorageGet(NOTIFICATION_KEY), []);
     return Array.isArray(parsed) ? parsed : [];
   });
 
@@ -71,7 +102,7 @@ export function ComplaintProvider({ children }) {
     if (!user?.id) {
       setComplaints([]);
       setNotifications([]);
-      localStorage.removeItem(NOTIFICATION_KEY);
+      safeStorageRemove(NOTIFICATION_KEY);
       setLoading(false);
       return undefined;
     }
@@ -92,11 +123,11 @@ export function ComplaintProvider({ children }) {
 
   useEffect(() => {
     if (!user?.id) return;
-    localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(notifications));
+    safeStorageSet(NOTIFICATION_KEY, JSON.stringify(notifications));
   }, [notifications, user?.id]);
 
   const pushNotification = (message, type = "info") => {
-    const item = { id: crypto.randomUUID(), message, type, createdAt: Date.now(), read: false };
+    const item = { id: createId(), message, type, createdAt: Date.now(), read: false };
     setNotifications((prev) => [item, ...prev].slice(0, 25));
     setTimeout(() => {
       setNotifications((prev) => prev.filter((n) => n.id !== item.id || n.read));
@@ -201,10 +232,11 @@ export function ComplaintProvider({ children }) {
     if (!target) return;
 
     const newTimeline = [...target.timeline, createTimelineEntry("Assigned")];
+    const nextStatus = target.status === "Submitted" ? "Assigned" : target.status;
 
     const { data, error } = await supabase
       .from("complaints")
-      .update({ assigned_to: assignedTo, timeline: newTimeline })
+      .update({ assigned_to: assignedTo, status: nextStatus, timeline: newTimeline })
       .eq("id", id)
       .select()
       .single();

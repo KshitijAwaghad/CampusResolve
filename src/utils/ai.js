@@ -22,27 +22,8 @@ export async function analyzeComplaintWithAI(description, locationType) {
 }
 
 function fallbackAnalysis(description, locationType) {
-  const text = (description || "").toLowerCase();
-  let category = "Building";
-  let score = 10;
-
-  if (text.includes("fire") || text.includes("spark") || text.includes("shock")) {
-    category = "Electrical";
-    score = 90;
-  } else if (text.includes("internet") || text.includes("wifi")) {
-    category = "Network";
-    score = 60;
-  } else if (text.includes("theft") || text.includes("unsafe")) {
-    category = "Security";
-    score = 85;
-  } else if (text.includes("water") || text.includes("leak") || text.includes("toilet")) {
-    category = "Washroom";
-    score = 40;
-  } else if ((locationType || "").toLowerCase().includes("hostel")) {
-    category = "Hostel";
-    score = 30;
-  }
-
+  const category = detectCategory(description, locationType);
+  const score = Math.max(10, calculatePriorityScore({ category, description, locationType }));
   return { category, score };
 }
 
@@ -102,13 +83,16 @@ export function scoreToPriority(score) {
 }
 
 export function deriveBuilding(locationType, specificLocation) {
-  if (locationType?.includes("Hostel")) return locationType;
-  if (specificLocation?.includes("Block A")) return "Block A";
-  if (specificLocation?.includes("Block B")) return "Block B";
-  if (specificLocation?.includes("Library")) return "Main Library";
-  if (specificLocation?.includes("Hostel 1")) return "Hostel 1";
-  if (specificLocation?.includes("Hostel 2")) return "Hostel 2";
-  if (specificLocation?.includes("Hostel 3")) return "Hostel 3";
-  if (specificLocation?.includes("Lab")) return "Lab Complex";
-  return locationType || "Campus";
+  const locType = (locationType || "").trim();
+  const specific = (specificLocation || "").toLowerCase();
+
+  if (locType.toLowerCase().includes("hostel")) return locType;
+  if (specific.includes("hostel 1")) return "Hostel 1";
+  if (specific.includes("hostel 2")) return "Hostel 2";
+  if (specific.includes("hostel 3")) return "Hostel 3";
+  if (specific.includes("block a")) return "Block A";
+  if (specific.includes("block b")) return "Block B";
+  if (specific.includes("library")) return "Main Library";
+  if (specific.includes("lab")) return "Lab Complex";
+  return locType || "Campus";
 }

@@ -2,15 +2,19 @@ import { useState } from "react";
 import ComplaintCard from "../../components/ComplaintCard";
 import { useComplaints } from "../../context/ComplaintContext";
 import Button from "../../components/ui/Button";
+import Loader from "../../components/ui/Loader";
 import { readValidatedImage } from "../../utils/fileValidation";
 
 function HostelComplaints() {
-  const { complaints, updateStatus, setResolutionProof } = useComplaints();
+  const { complaints, loading, updateStatus, setResolutionProof } = useComplaints();
   const [proofMap, setProofMap] = useState({});
   const [error, setError] = useState("");
 
   const assigned = complaints.filter(
-    (c) => (c.locationType?.includes("Hostel") || c.building?.includes("Hostel")) && c.assignedTo
+    (c) =>
+      (c.locationType?.toLowerCase().includes("hostel") ||
+        c.building?.toLowerCase().includes("hostel")) &&
+      c.assignedTo
   );
 
   const handleStatus = async (id, status) => {
@@ -36,6 +40,20 @@ function HostelComplaints() {
     }
   };
 
+  const removeProof = async (id) => {
+    setError("");
+    try {
+      await setResolutionProof(id, "");
+      setProofMap((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } catch (err) {
+      setError(err.message || "Failed to remove resolution proof.");
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div>
@@ -47,37 +65,54 @@ function HostelComplaints() {
           {error}
         </p>
       )}
-      <div className="grid gap-4">
-        {assigned.map((complaint) => {
-          const isLocked = complaint.status === "Closed" || complaint.status === "Escalated";
-          const preview = proofMap[complaint.id] || complaint.resolutionProof;
-          return (
-            <ComplaintCard
-              key={complaint.id}
-              complaint={complaint}
-              actions={
-                <div className="space-y-3">
-                  {!isLocked && (
-                    <>
-                      <div className="flex flex-wrap gap-2">
-                        <Button variant="secondary" onClick={() => handleStatus(complaint.id, "In Progress")}>In Progress</Button>
-                        <Button onClick={() => handleStatus(complaint.id, "Resolved")}>Resolved</Button>
+      {loading ? (
+        <div className="flex justify-center py-8">
+          <Loader />
+        </div>
+      ) : assigned.length === 0 ? (
+        <p className="text-sm text-slate-500 italic">No assigned hostel complaints at the moment.</p>
+      ) : (
+        <div className="grid gap-4">
+          {assigned.map((complaint) => {
+            const isLocked = complaint.status === "Closed" || complaint.status === "Escalated";
+            const preview = proofMap[complaint.id] ?? complaint.resolutionProof;
+            return (
+              <ComplaintCard
+                key={complaint.id}
+                complaint={complaint}
+                actions={
+                  <div className="space-y-3">
+                    {!isLocked && (
+                      <>
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="secondary" onClick={() => handleStatus(complaint.id, "In Progress")}>In Progress</Button>
+                          <Button onClick={() => handleStatus(complaint.id, "Resolved")}>Resolved</Button>
+                        </div>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          onChange={(e) => uploadProof(complaint.id, e)}
+                          className="text-sm"
+                        />
+                      </>
+                    )}
+                    {preview && (
+                      <div>
+                        <img src={preview} alt="proof" className="max-h-32 rounded-lg" />
+                        {!isLocked && (
+                          <Button variant="danger" className="mt-2 px-2 py-1 text-xs" onClick={() => removeProof(complaint.id)}>
+                            Remove Proof
+                          </Button>
+                        )}
                       </div>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        onChange={(e) => uploadProof(complaint.id, e)}
-                        className="text-sm"
-                      />
-                    </>
-                  )}
-                  {preview && <img src={preview} alt="proof" className="max-h-32 rounded-lg" />}
-                </div>
-              }
-            />
-          );
-        })}
-      </div>
+                    )}
+                  </div>
+                }
+              />
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

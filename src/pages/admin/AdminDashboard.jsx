@@ -35,25 +35,29 @@ function AdminDashboard() {
     }))
   }));
 
-  // Dynamic Monthly Trend
+  // Dynamic Monthly Trend (keyed by YYYY-MM so months across years never collide)
   const monthlyTrendMap = complaints.reduce((acc, c) => {
     const date = new Date(c.createdAt);
     if (!isNaN(date.getTime())) {
-      const month = date.toLocaleString("default", { month: "short" });
-      acc[month] = (acc[month] || 0) + 1;
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      acc[key] = (acc[key] || 0) + 1;
     }
     return acc;
   }, {});
 
   const last6Months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date();
+    d.setDate(1);
     d.setMonth(d.getMonth() - i);
-    return d.toLocaleString("default", { month: "short" });
+    return {
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      label: d.toLocaleString("default", { month: "short" }),
+    };
   }).reverse();
 
-  const monthlyTrendData = last6Months.map((month) => ({
-    month,
-    complaints: monthlyTrendMap[month] || 0,
+  const monthlyTrendData = last6Months.map(({ key, label }) => ({
+    month: label,
+    complaints: monthlyTrendMap[key] || 0,
   }));
 
   // Average Resolution Time Calculation
@@ -136,7 +140,7 @@ function AdminDashboard() {
                 <span className="text-xs font-bold px-2 py-1 bg-rose-200 dark:bg-rose-800 rounded-md">View details ➔</span>
               </div>
               <div className="mt-1 flex items-center gap-2 opacity-80 text-xs">
-                <span>ID: {c.id.slice(0, 8)}...</span>
+                <span>ID: {String(c.id).slice(0, 8)}...</span>
                 <span>•</span>
                 <span>Status: {c.status}</span>
                 <span>•</span>

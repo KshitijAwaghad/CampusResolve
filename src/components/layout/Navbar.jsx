@@ -1,9 +1,10 @@
 import { Bell, Menu } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import ThemeToggle from "../ui/ThemeToggle";
 import { useAuth } from "../../context/AuthContext";
 import { useComplaints } from "../../context/ComplaintContext";
 import Badge from "../ui/Badge";
-import { useState } from "react";
 
 function capitalizeFirst(value = "") {
   if (!value) return "";
@@ -14,8 +15,19 @@ function Navbar({ onMenuClick }) {
   const { role, userName, userEmail, logout } = useAuth();
   const { notifications, markNotificationRead } = useComplaints();
   const [show, setShow] = useState(false);
+  const navigate = useNavigate();
 
   const unread = notifications.filter((n) => !n.read).length;
+
+  const handleLogout = async () => {
+    setShow(false);
+    try {
+      await logout();
+    } catch {
+      // Proceed to login screen even if session was already cleared remotely
+    }
+    navigate("/login", { replace: true });
+  };
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/50 bg-white/65 px-4 backdrop-blur-xl dark:border-slate-700/70 dark:bg-slate-900/65">
@@ -68,14 +80,15 @@ function Navbar({ onMenuClick }) {
         </div>
         <ThemeToggle />
         <Badge>{capitalizeFirst(role || "Guest")}</Badge>
-        {userName && userEmail && (
+        {(userName || userEmail) && (
           <span className="hidden text-sm font-medium text-slate-700 dark:text-slate-200 xl:block">
-            {userName} ({userEmail})
+            {userName && userEmail ? `${userName} (${userEmail})` : userName || userEmail}
           </span>
         )}
         <button
           className="rounded-2xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300"
-          onClick={logout}
+          onClick={handleLogout}
+          type="button"
         >
           Logout
         </button>

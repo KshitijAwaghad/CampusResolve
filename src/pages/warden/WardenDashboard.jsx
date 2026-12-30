@@ -28,8 +28,10 @@ function WardenDashboard() {
   const filtered = useMemo(
     () =>
       complaints.filter((c) => {
-        const hostelComplaint = c.locationType?.includes("Hostel") || c.building?.includes("Hostel");
-        const buildingOk = hostel === "All" || c.building === hostel;
+        const hostelComplaint =
+          c.locationType?.toLowerCase().includes("hostel") ||
+          c.building?.toLowerCase().includes("hostel");
+        const buildingOk = hostel === "All" || c.building?.toLowerCase() === hostel.toLowerCase();
         const priorityOk = priority === "All" || c.priority === priority;
         return hostelComplaint && buildingOk && priorityOk;
       }),
@@ -75,6 +77,9 @@ function WardenDashboard() {
             }
           />
         ))}
+        {filtered.length === 0 && (
+          <p className="text-sm text-slate-500 italic">No hostel complaints match the selected filters.</p>
+        )}
       </div>
     </div>
   );

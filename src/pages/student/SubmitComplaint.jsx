@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Select from "../../components/ui/Select";
@@ -11,6 +11,7 @@ import { readValidatedImage } from "../../utils/fileValidation";
 function SubmitComplaint() {
   const { addComplaint } = useComplaints();
   const { user, userName, userEmail } = useAuth();
+  const fileInputRef = useRef(null);
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -18,15 +19,19 @@ function SubmitComplaint() {
     specificLocation: "",
     image: ""
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
   const onField = (key, value) => {
-    const next = { ...form, [key]: value };
-    setForm(next);
+    setForm((prev) => ({ ...prev, [key]: value }));
   };
 
   const onFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setError("");
+    setSuccess("");
     try {
       const dataUrl = await readValidatedImage(file);
       onField("image", dataUrl);
@@ -37,13 +42,11 @@ function SubmitComplaint() {
     }
   };
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState("");
-
   const submit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
     setError("");
+    setSuccess("");
     try {
       await addComplaint({
         ...form,
@@ -52,6 +55,10 @@ function SubmitComplaint() {
         createdByUserId: user?.id,
       });
       setForm({ title: "", description: "", locationType: "Building", specificLocation: "", image: "" });
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      setSuccess("Complaint submitted successfully! You can track its progress under My Complaints.");
     } catch (err) {
       setError(err.message || "Failed to submit complaint.");
     } finally {
@@ -92,18 +99,39 @@ function SubmitComplaint() {
 
         <label className="block space-y-2">
           <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Upload Photo (PNG, JPEG, WEBP, GIF up to 2 MB)</span>
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={onFile} className="block w-full text-sm" />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={onFile}
+            className="block w-full text-sm"
+          />
         </label>
 
         {form.image && (
           <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
             <img src={form.image} alt="preview" className="max-h-48 rounded-lg object-cover" />
-            <Button type="button" variant="danger" className="mt-2" onClick={() => onField("image", "")}>Remove Image</Button>
+            <Button
+              type="button"
+              variant="danger"
+              className="mt-2"
+              onClick={() => {
+                onField("image", "");
+                if (fileInputRef.current) fileInputRef.current.value = "";
+              }}
+            >
+              Remove Image
+            </Button>
           </div>
         )}
         {error && (
           <p className="rounded-xl border border-rose-300 bg-rose-100/80 p-3 text-sm font-semibold text-rose-600 dark:border-rose-900 dark:bg-rose-900/30">
             {error}
+          </p>
+        )}
+        {success && (
+          <p className="rounded-xl border border-emerald-300 bg-emerald-100/80 p-3 text-sm font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+            {success}
           </p>
         )}
 
