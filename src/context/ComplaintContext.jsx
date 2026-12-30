@@ -104,6 +104,7 @@ export function ComplaintProvider({ children }) {
           status: "Submitted",
           created_by: payload.createdBy || "Student",
           created_by_email: payload.createdByEmail || "",
+          created_by_user_id: payload.createdByUserId,
           timeline: timeline,
           image: payload.image || "",
           resolution_proof: "",

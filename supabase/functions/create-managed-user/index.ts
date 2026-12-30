@@ -77,7 +77,9 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Invalid or expired admin session." }, 401, allowedOrigin || origin);
   }
 
-  const callerRole = String(caller.app_metadata?.role || caller.user_metadata?.role || "").toLowerCase();
+  // user_metadata is editable by the account owner. Only trust app_metadata,
+  // which can be changed by an administrator or another trusted server.
+  const callerRole = String(caller.app_metadata?.role || "").toLowerCase();
   if (callerRole !== "admin") {
     return jsonResponse({ error: "Only admins can create managed accounts." }, 403, allowedOrigin || origin);
   }
@@ -137,6 +139,7 @@ Deno.serve(async (req) => {
     app_metadata: {
       role,
       managed_account: true,
+      hostel: role === "warden" ? hostel : "",
     },
   });
 

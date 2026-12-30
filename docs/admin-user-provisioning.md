@@ -65,15 +65,11 @@ The function itself still verifies the caller and rejects non-admin users.
 
 You need at least one existing admin account before this screen can be used.
 
-Create that first admin manually from the Supabase dashboard or a one-time script, and make sure the user has:
+Create that first admin manually from the Supabase dashboard or a one-time script, and set this trusted server-managed claim:
 
-- `user_metadata.role = "admin"`
-- preferably `app_metadata.role = "admin"` too
+- `app_metadata.role = "admin"`
 
-The function checks the caller role in this order:
-
-1. `app_metadata.role`
-2. `user_metadata.role`
+Do not rely on `user_metadata.role` for authorization. Users can edit their own user metadata. The provisioning function authorizes only from `app_metadata.role`.
 
 ## How the function authorizes requests
 
@@ -117,7 +113,21 @@ The new user is created with:
 - `user_metadata.hostel`
 - `app_metadata.role`
 - `app_metadata.managed_account = true`
+- for wardens, `app_metadata.hostel`
 
-## Important security note
+## Complaint data access
 
-This only secures account creation. You should still add database RLS policies so each role can only read and modify the data it is supposed to access.
+Apply the SQL migration in `supabase/migrations/202612300001_security_rls.sql` to the Supabase project. It enables row-level security, associates complaints with Auth user IDs, and scopes student, faculty, warden, and admin access. Existing wardens must also have their assigned hostel set in `app_metadata.hostel`; newly provisioned wardens receive it automatically.
+
+After linking the Supabase CLI to the project, apply it with `supabase db push`.
+
+## Complaint analysis
+
+The Gemini key must be stored as an Edge Function secret, never as a `VITE_` variable:
+
+```bash
+supabase secrets set GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+supabase functions deploy analyze-complaint
+```
+
+The browser calls this authenticated function. If Gemini is unavailable, the client uses its local fallback categorizer.

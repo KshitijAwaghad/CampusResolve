@@ -8,7 +8,9 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   const user = session?.user || null;
-  const role = user?.user_metadata?.role || "";
+  // App metadata is server-managed. User metadata is only a UI fallback for
+  // self-registered students; authorization is enforced by Edge Functions/RLS.
+  const role = user?.app_metadata?.role || user?.user_metadata?.role || "";
   const userName = user?.user_metadata?.name || "";
   const userEmail = user?.email || "";
 

@@ -1,69 +1,22 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-const genAI = new GoogleGenerativeAI(apiKey || "");
+import { supabase } from "./supabaseClient";
 
 export const CATEGORIES = [
-  "Electrical",
-  "Network",
-  "Classroom",
-  "Security",
-  "Laboratory",
-  "Hostel",
-  "Library",
-  "Washroom",
-  "Building",
+  "Electrical", "Network", "Classroom", "Security", "Laboratory",
+  "Hostel", "Library", "Washroom", "Building",
 ];
 
 export async function analyzeComplaintWithAI(description, locationType) {
-  if (!apiKey) {
-    console.warn("No Gemini API key found, using fallback logic.");
-    return fallbackAnalysis(description, locationType);
-  }
-
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-
-    const prompt = `
-      You are an AI assistant for a university campus grievance management system.
-      Analyze the following complaint from a student or staff member.
-
-      Complaint Description: "${description}"
-      Location Type: "${locationType || 'Unknown'}"
-
-      Task:
-      1. Categorize the complaint into exactly one of these categories: ${CATEGORIES.join(", ")}. Choose the most relevant one. If none fit well, choose "Building".
-      2. Calculate a priority score from 0 to 100 based on urgency. 
-         - Critical safety/fire/security hazards should be 80-100.
-         - Major disruptions to learning (e.g. no internet, projector broken) should be 50-79.
-         - Minor annoyances (e.g. dirty washroom, squeaky door) should be 10-49.
-
-      Return ONLY a valid JSON object in exactly this format, with no markdown formatting or other text:
-      {
-        "category": "String",
-        "score": Number
-      }
-    `;
-
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text().trim();
-    
-    // Strip markdown code block if present
-    let jsonString = responseText;
-    if (jsonString.startsWith("\`\`\`json")) {
-      jsonString = jsonString.replace(/\`\`\`json/g, "").replace(/\`\`\`/g, "").trim();
-    } else if (jsonString.startsWith("\`\`\`")) {
-      jsonString = jsonString.replace(/\`\`\`/g, "").trim();
-    }
-
-    const parsed = JSON.parse(jsonString);
-    
+    const { data, error } = await supabase.functions.invoke("analyze-complaint", {
+      body: { description, locationType },
+    });
+    if (error) throw error;
     return {
-      category: CATEGORIES.includes(parsed.category) ? parsed.category : "Building",
-      score: Math.min(Math.max(parsed.score || 10, 0), 100),
+      category: CATEGORIES.includes(data?.category) ? data.category : "Building",
+      score: Number.isFinite(data?.score) ? Math.min(Math.max(data.score, 0), 100) : 10,
     };
   } catch (error) {
-    console.error("Gemini AI Analysis Failed:", error);
+    console.error("Complaint analysis failed:", error);
     return fallbackAnalysis(description, locationType);
   }
 }

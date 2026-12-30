@@ -9,7 +9,7 @@ import { useAuth } from "../../context/AuthContext";
 
 function SubmitComplaint() {
   const { addComplaint } = useComplaints();
-  const { userName, userEmail } = useAuth();
+  const { user, userName, userEmail } = useAuth();
   const [form, setForm] = useState({
     title: "",
     description: "",
@@ -40,7 +40,8 @@ function SubmitComplaint() {
       await addComplaint({
         ...form,
         createdBy: userName || "Student",
-        createdByEmail: userEmail || ""
+        createdByEmail: userEmail || "",
+        createdByUserId: user?.id,
       });
       setForm({ title: "", description: "", locationType: "Building", specificLocation: "", image: "" });
     } catch (err) {
