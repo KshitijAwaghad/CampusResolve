@@ -8,6 +8,7 @@
     "client": "vite",
     "server": "node server/index.js",
     "seed:admin": "node server/seedAdmin.js",
+    "seed:demo": "node server/seedDemo.js",
     "build": "vite build",
     "preview": "vite preview"
   },

@@ -34,4 +34,4 @@ A full-stack, AI-powered university grievance management system built with React
 - **Backend API:** Node.js + Express (`server/` & `api/index.js` for Vercel)
 - **Database:** MongoDB Atlas (`mongodb` driver)
 - **Auth:** `httpOnly` JWT cookies + `bcryptjs` password hashing
-- **AI Integration:** Google Gemini API (`gemini-2.0-flash`)
+- **AI Integration:** Google Gemini API (`gemini-flash-lite-latest`)
