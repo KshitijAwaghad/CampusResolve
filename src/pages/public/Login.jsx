@@ -28,19 +28,14 @@ function Login() {
 
     try {
       const data = await login(email.trim(), password);
-      const userRole = data.user?.app_metadata?.role || (data.user ? "student" : "");
+      const userRole = data.user?.role || "";
       if (userRole && roleHome[userRole]) {
         navigate(roleHome[userRole]);
       } else {
         navigate("/");
       }
     } catch (err) {
-      const msg = String(err?.message || "").toLowerCase();
-      if (msg.includes("confirm")) {
-        setError("Please verify your email address before signing in.");
-      } else {
-        setError("Invalid email or password.");
-      }
+      setError(err.message || "Invalid email or password.");
     } finally {
       setIsLoading(false);
     }

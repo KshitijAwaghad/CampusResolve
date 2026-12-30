@@ -1,41 +1,40 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { supabase } from "../utils/supabaseClient";
+import { apiRequest } from "../utils/api";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [session, setSession] = useState(null);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const user = session?.user || null;
-  // Only trust server-managed app_metadata. Authenticated users without a
-  // staff/admin app_metadata role are always treated as self-registered students.
-  const role = user ? (user.app_metadata?.role || "student") : "";
-  const userName = user?.user_metadata?.name || "";
+  const role = user?.role || "";
+  const userName = user?.name || "";
   const userEmail = user?.email || "";
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setLoading(false);
-    });
+    let active = true;
+    apiRequest("/api/auth/me")
+      .then((data) => {
+        if (active) setUser(data?.user || null);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = async (email, password) => {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+    const data = await apiRequest("/api/auth/login", {
+      method: "POST",
+      body: { email: email.trim().toLowerCase(), password },
     });
-    if (error) throw error;
+    setUser(data.user);
     return data;
   };
 
@@ -45,78 +44,45 @@ export function AuthProvider({ children }) {
     } catch {
       // Ignore storage errors
     }
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" });
+    } finally {
+      setUser(null);
+    }
   };
 
-  const registerUser = async ({ name, email, department = "", hostel = "", password }) => {
+  const registerUser = async ({ name, email, department = "", password }) => {
     if (typeof password !== "string" || password.length < 10) {
       throw new Error("Password must be at least 10 characters.");
     }
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          name,
-          department,
-          hostel,
-        },
+    const data = await apiRequest("/api/auth/register", {
+      method: "POST",
+      body: {
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        department: department.trim(),
+        password,
       },
     });
-    if (error) throw error;
     return data.user;
   };
 
   const createManagedUser = async ({ name, email, role: nextRole, department = "", hostel = "", password }) => {
-    const provisionUrl = import.meta.env.VITE_ADMIN_PROVISION_URL;
-
-    if (!provisionUrl) {
-      throw new Error("Admin provisioning endpoint is not configured. Set VITE_ADMIN_PROVISION_URL first.");
-    }
-
-    const parsedUrl = new URL(provisionUrl);
-    const isLocalHttp = parsedUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsedUrl.hostname);
-    if (parsedUrl.protocol !== "https:" && !isLocalHttp) {
-      throw new Error("Admin provisioning endpoint must use HTTPS.");
-    }
-
-    if (!session?.access_token) {
-      throw new Error("You must be signed in as an admin to create managed accounts.");
-    }
-
-    const response = await fetch(provisionUrl, {
+    const data = await apiRequest("/api/auth/managed-users", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({
+      body: {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         role: nextRole.toLowerCase(),
         department: department.trim(),
         hostel: hostel.trim(),
         password,
-      }),
+      },
     });
-
-    let payload = {};
-    try {
-      payload = await response.json();
-    } catch {
-      payload = {};
-    }
-
-    if (!response.ok) {
-      throw new Error(payload.error || payload.message || "Failed to create managed user.");
-    }
-
-    return payload.user || payload;
+    return data.user;
   };
 
   const value = {
-    session,
     user,
     role,
     userName,

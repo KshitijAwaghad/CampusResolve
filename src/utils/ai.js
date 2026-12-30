@@ -1,31 +1,7 @@
-import { supabase } from "./supabaseClient";
-
 export const CATEGORIES = [
   "Electrical", "Network", "Classroom", "Security", "Laboratory",
   "Hostel", "Library", "Washroom", "Building",
 ];
-
-export async function analyzeComplaintWithAI(description, locationType) {
-  try {
-    const { data, error } = await supabase.functions.invoke("analyze-complaint", {
-      body: { description, locationType },
-    });
-    if (error) throw error;
-    return {
-      category: CATEGORIES.includes(data?.category) ? data.category : "Building",
-      score: Number.isFinite(data?.score) ? Math.min(Math.max(data.score, 0), 100) : 10,
-    };
-  } catch (error) {
-    console.error("Complaint analysis failed:", error);
-    return fallbackAnalysis(description, locationType);
-  }
-}
-
-function fallbackAnalysis(description, locationType) {
-  const category = detectCategory(description, locationType);
-  const score = Math.max(10, calculatePriorityScore({ category, description, locationType }));
-  return { category, score };
-}
 
 export function detectCategory(description = "", selectedCategory = "") {
   const text = description.toLowerCase();

@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { analyzeComplaintWithAI, detectCategory, calculatePriorityScore, deriveBuilding, scoreToPriority } from "../utils/ai";
-import { supabase } from "../utils/supabaseClient";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { detectCategory, calculatePriorityScore, scoreToPriority } from "../utils/ai";
+import { apiRequest } from "../utils/api";
 import { useAuth } from "./AuthContext";
 
 const ComplaintContext = createContext(null);
 const NOTIFICATION_KEY = "cr-notifications";
+const POLL_INTERVAL_MS = 15000;
 
 function safeStorageGet(key) {
   try {
@@ -37,10 +38,6 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function createTimelineEntry(label) {
-  return { label, at: Date.now() };
-}
-
 function safeJsonParse(raw, fallback) {
   if (typeof raw !== "string" || !raw) return fallback;
   try {
@@ -48,25 +45,6 @@ function safeJsonParse(raw, fallback) {
   } catch {
     return fallback;
   }
-}
-
-function mapToCamelCase(item) {
-  const parsedTimeline =
-    typeof item.timeline === "string" ? safeJsonParse(item.timeline, []) : item.timeline || [];
-
-  return {
-    ...item,
-    locationType: item.location_type,
-    specificLocation: item.specific_location,
-    priorityScore: item.priority_score,
-    assignedTo: item.assigned_to,
-    createdBy: item.created_by,
-    createdByEmail: item.created_by_email,
-    createdByUserId: item.created_by_user_id,
-    createdAt: item.created_at,
-    resolutionProof: item.resolution_proof,
-    timeline: Array.isArray(parsedTimeline) ? parsedTimeline : [],
-  };
 }
 
 export function ComplaintProvider({ children }) {
@@ -79,24 +57,23 @@ export function ComplaintProvider({ children }) {
     return Array.isArray(parsed) ? parsed : [];
   });
 
-  const fetchComplaints = async () => {
+  const fetchComplaints = useCallback(async ({ silent = false } = {}) => {
     if (!user?.id) {
       setComplaints([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("complaints")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (!error && data) {
-      setComplaints(data.map(mapToCamelCase));
+    if (!silent) setLoading(true);
+    try {
+      const data = await apiRequest("/api/complaints");
+      setComplaints(Array.isArray(data?.complaints) ? data.complaints : []);
+    } catch (err) {
+      console.error("Failed to fetch complaints:", err.message);
+    } finally {
+      if (!silent) setLoading(false);
     }
-    setLoading(false);
-  };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -109,17 +86,18 @@ export function ComplaintProvider({ children }) {
 
     fetchComplaints();
 
-    const channel = supabase
-      .channel(`complaints-${user.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "complaints" }, () => {
-        fetchComplaints();
-      })
-      .subscribe();
+    const intervalId = setInterval(() => {
+      fetchComplaints({ silent: true });
+    }, POLL_INTERVAL_MS);
+
+    const handleFocus = () => fetchComplaints({ silent: true });
+    window.addEventListener("focus", handleFocus);
 
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(intervalId);
+      window.removeEventListener("focus", handleFocus);
     };
-  }, [user?.id]);
+  }, [user?.id, fetchComplaints]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -157,127 +135,67 @@ export function ComplaintProvider({ children }) {
       throw new Error("Specific location must be between 1 and 200 characters.");
     }
 
-    let aiCategory = "Building";
-    let score = 10;
+    const data = await apiRequest("/api/complaints", {
+      method: "POST",
+      body: {
+        title,
+        description,
+        locationType: payload.locationType,
+        specificLocation,
+        image: payload.image || "",
+      },
+    });
 
-    try {
-      const aiResult = await analyzeComplaintWithAI(description, payload.locationType);
-      aiCategory = aiResult.category;
-      score = aiResult.score;
-    } catch (e) {
-      console.error("AI Analysis failed:", e);
-    }
-
-    const priority = scoreToPriority(score);
-    const timeline = [createTimelineEntry("Submitted")];
-
-    const { data, error } = await supabase
-      .from("complaints")
-      .insert([
-        {
-          title,
-          description,
-          category: aiCategory,
-          location_type: payload.locationType,
-          specific_location: specificLocation,
-          building: deriveBuilding(payload.locationType, specificLocation),
-          priority,
-          priority_score: score,
-          status: "Submitted",
-          created_by: payload.createdBy || "Student",
-          created_by_email: user.email || "",
-          created_by_user_id: user.id,
-          timeline,
-          image: payload.image || "",
-          resolution_proof: "",
-        },
-      ])
-      .select()
-      .single();
-
-    if (error) {
-      throw error;
-    }
-
-    if (data) {
-      setComplaints((prev) => [mapToCamelCase(data), ...prev]);
-      pushNotification(`New complaint submitted: ${data.title}`, "info");
+    if (data?.complaint) {
+      setComplaints((prev) => [data.complaint, ...prev]);
+      pushNotification(`New complaint submitted: ${data.complaint.title}`, "info");
     }
   };
 
+  const replaceComplaint = (updated) => {
+    if (!updated) return;
+    setComplaints((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+  };
+
   const updateStatus = async (id, status) => {
-    const target = complaints.find((c) => c.id === id);
-    if (!target) return;
-
-    const newTimeline = [...target.timeline, createTimelineEntry(status)];
-
-    const { data, error } = await supabase
-      .from("complaints")
-      .update({ status, timeline: newTimeline })
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (data) {
-      setComplaints((prev) => prev.map((item) => (item.id === id ? mapToCamelCase(data) : item)));
+    const data = await apiRequest(`/api/complaints/${id}/status`, {
+      method: "PATCH",
+      body: { status },
+    });
+    if (data?.complaint) {
+      replaceComplaint(data.complaint);
       if (status === "Resolved") {
-        pushNotification(`Complaint resolved: ${data.title}`, "success");
+        pushNotification(`Complaint resolved: ${data.complaint.title}`, "success");
       }
     }
   };
 
   const assignComplaint = async (id, assignedTo) => {
-    const target = complaints.find((c) => c.id === id);
-    if (!target) return;
-
-    const newTimeline = [...target.timeline, createTimelineEntry("Assigned")];
-    const nextStatus = target.status === "Submitted" ? "Assigned" : target.status;
-
-    const { data, error } = await supabase
-      .from("complaints")
-      .update({ assigned_to: assignedTo, status: nextStatus, timeline: newTimeline })
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (data) {
-      setComplaints((prev) => prev.map((item) => (item.id === id ? mapToCamelCase(data) : item)));
-    }
+    const data = await apiRequest(`/api/complaints/${id}/assign`, {
+      method: "PATCH",
+      body: { assignedTo },
+    });
+    replaceComplaint(data?.complaint);
   };
 
   const setResolutionProof = async (id, proof) => {
-    const { data, error } = await supabase
-      .from("complaints")
-      .update({ resolution_proof: proof })
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (data) {
-      setComplaints((prev) => prev.map((item) => (item.id === id ? mapToCamelCase(data) : item)));
-    }
+    const data = await apiRequest(`/api/complaints/${id}/proof`, {
+      method: "PATCH",
+      body: { resolutionProof: proof },
+    });
+    replaceComplaint(data?.complaint);
   };
 
   const escalateComplaint = async (id) => {
     const target = complaints.find((c) => c.id === id);
     if (!target || target.escalated || target.status === "Closed") return;
 
-    const newTimeline = [...target.timeline, createTimelineEntry("Escalated")];
-
-    const { data, error } = await supabase
-      .from("complaints")
-      .update({ status: "Escalated", escalated: true, timeline: newTimeline })
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (data) {
-      pushNotification(`Escalated: ${data.title}`, "alert");
-      setComplaints((prev) => prev.map((item) => (item.id === id ? mapToCamelCase(data) : item)));
+    const data = await apiRequest(`/api/complaints/${id}/escalate`, {
+      method: "PATCH",
+    });
+    if (data?.complaint) {
+      pushNotification(`Escalated: ${data.complaint.title}`, "alert");
+      replaceComplaint(data.complaint);
     }
   };
 
@@ -285,19 +203,10 @@ export function ComplaintProvider({ children }) {
     const target = complaints.find((c) => c.id === id);
     if (!target || target.status === "Closed") return;
 
-    const newTimeline = [...target.timeline, createTimelineEntry("Closed")];
-
-    const { data, error } = await supabase
-      .from("complaints")
-      .update({ status: "Closed", timeline: newTimeline })
-      .eq("id", id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    if (data) {
-      setComplaints((prev) => prev.map((item) => (item.id === id ? mapToCamelCase(data) : item)));
-    }
+    const data = await apiRequest(`/api/complaints/${id}/close`, {
+      method: "PATCH",
+    });
+    replaceComplaint(data?.complaint);
   };
 
   const value = useMemo(
