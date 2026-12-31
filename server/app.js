@@ -4,6 +4,7 @@ import "./env.js";
 import { getDb } from "./db.js";
 import authRoutes from "./routes/auth.js";
 import complaintsRoutes from "./routes/complaints.js";
+import aiRoutes from "./routes/ai.js";
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.get("/api/health", async (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/complaints", complaintsRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.use((err, _req, res, _next) => {
   if (err?.type === "entity.too.large") {

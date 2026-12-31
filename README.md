@@ -153,6 +153,7 @@ This starts both the Express API (`http://localhost:5000`) and the Vite frontend
 | `POST` | `/api/auth/logout` | Public | Clear session cookie |
 | `GET` | `/api/auth/me` | Authenticated | Return current authenticated user |
 | `POST` | `/api/auth/managed-users` | Admin | Provision Faculty, Warden, or Admin accounts |
+| `POST` | `/api/ai/generate` | Authenticated | Classify complaint category & urgency via Gemini |
 | `GET` | `/api/complaints` | Authenticated | Fetch role-scoped complaints |
 | `POST` | `/api/complaints` | Student | Submit complaint with server-side AI triage |
 | `PATCH` | `/api/complaints/:id/assign` | Staff / Admin | Claim or assign complaint |

@@ -1,7 +1,27 @@
+import { apiRequest } from "./api";
+
 export const CATEGORIES = [
   "Electrical", "Network", "Classroom", "Security", "Laboratory",
   "Hostel", "Library", "Washroom", "Building",
 ];
+
+export async function analyzeComplaintWithAI(description, locationType) {
+  try {
+    const data = await apiRequest("/api/ai/generate", {
+      method: "POST",
+      body: { description, locationType },
+    });
+    return {
+      category: CATEGORIES.includes(data?.category) ? data.category : "Building",
+      score: Number.isFinite(data?.score) ? Math.min(Math.max(data.score, 0), 100) : 10,
+    };
+  } catch (error) {
+    console.error("Complaint analysis failed:", error);
+    const category = detectCategory(description, locationType);
+    const score = Math.max(10, calculatePriorityScore({ category, description, locationType }));
+    return { category, score };
+  }
+}
 
 export function detectCategory(description = "", selectedCategory = "") {
   const text = description.toLowerCase();
