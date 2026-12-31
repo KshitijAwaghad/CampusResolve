@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import "./env.js";
 import { getDb } from "./db.js";
 
-const DEMO_PASSWORD = process.env.DEMO_PASSWORD || "CampusDemo#2026";
+const DEMO_PASSWORD = process.env.DEMO_PASSWORD || "";
 
 function hoursAgo(hours) {
   return Date.now() - hours * 60 * 60 * 1000;
@@ -13,8 +13,11 @@ function daysAgo(days) {
 }
 
 async function seedDemo() {
-  if (DEMO_PASSWORD.length < 10) {
-    throw new Error("DEMO_PASSWORD must be at least 10 characters.");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Refusing to seed demo accounts in production.");
+  }
+  if (DEMO_PASSWORD.length < 12 || DEMO_PASSWORD.length > 128) {
+    throw new Error("Set DEMO_PASSWORD (12 to 128 characters) in your environment before running seed:demo.");
   }
 
   const db = await getDb();

@@ -109,12 +109,13 @@ PORT=5000
 
 ### 3. Seed Data (Choose One)
 
-**Option A — Populate full recruiter/demo data** *(7 accounts across all roles + 15 realistic complaints across 5 months)*:
-```bash
+**Option A — Populate sample complaints & demo roles (local/staging only):**
+```powershell
+$env:DEMO_PASSWORD="ChooseYourOwnStrongPassword123"
 npm run seed:demo
 ```
 
-**Option B — Bootstrap a single clean Admin account:**
+**Option B — Bootstrap a single private Admin account (recommended for production):**
 ```powershell
 $env:ADMIN_EMAIL="admin@campus.edu"
 $env:ADMIN_PASSWORD="YourStrongPassword123"
@@ -131,15 +132,9 @@ This starts both the Express API (`http://localhost:5000`) and the Vite frontend
 
 ---
 
-## Demo Accounts *(after `npm run seed:demo`)*
+## Demo Seed Accounts *(Local / Staging Only)*
 
-| Role | Email | Password | Scope |
-| --- | --- | --- | --- |
-| **Admin** | `admin@campusresolve.edu` | `CampusDemo#2026` | Full analytics, escalations, force-close, user provisioning |
-| **Faculty** | `faculty@campusresolve.edu` | `CampusDemo#2026` | Non-hostel campus complaints (`Prof. Asha Mehta`) |
-| **Warden (Hostel 1)** | `warden1@campusresolve.edu` | `CampusDemo#2026` | Hostel 1 complaints only (`Mr. Vikram Deshmukh`) |
-| **Warden (Hostel 2)** | `warden2@campusresolve.edu` | `CampusDemo#2026` | Hostel 2 complaints only (`Ms. Sunita Kulkarni`) |
-| **Student** | `student@campusresolve.edu` | `CampusDemo#2026` | Personal complaint tracking & submission (`Aarav Sharma`) |
+`npm run seed:demo` requires `DEMO_PASSWORD` to be explicitly set in your environment (no default password is stored in the repository) and is blocked when `NODE_ENV=production`. For live deployments, use `npm run seed:admin` with your own private credentials and create staff accounts from `/admin/users`.
 
 ---
 
